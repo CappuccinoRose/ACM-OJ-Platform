@@ -1,0 +1,32 @@
+# oj-go 配置示例（环境变量优先）
+server:
+  port: "8081"
+  logLevel: info
+
+database:
+  host: 127.0.0.1
+  port: 3306
+  name: oj
+  user: oj_app
+  maxOpen: 30
+
+readDatabase:
+  host: 127.0.0.1
+  user: oj_app
+
+redis:
+  addr: 127.0.0.1:6379
+  dbCache: 0
+  dbQueue: 1
+  dbLimit: 2
+  dbPubSub: 3
+
+auth:
+  accessTtlSeconds: 900
+  refreshTtlSeconds: 604800
+
+snowflake:
+  workerId: 1
+
+backend:
+  target: go

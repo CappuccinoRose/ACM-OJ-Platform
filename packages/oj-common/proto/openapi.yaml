@@ -1,0 +1,1963 @@
+openapi: 3.1.0
+info:
+  title: ACM-OJ API
+  version: 0.1.0
+  description: |
+    ACM-OJ V1 唯一接口契约，由 packages/oj-common/proto/openapi.yaml 维护。
+    三套业务后端（Go/Gin、SpringBoot、FastAPI）与前端均以此文件为唯一来源；
+    docs/api 只存放由本文件生成的可读文档，不保存第二份规范。
+
+    通用约定：
+    - 统一前缀 /api/v1，响应对外字段小驼峰。
+    - 统一信封 {code, message, data, traceId}。
+    - 时间 RFC3339 带时区、毫秒精度。
+    - 删除成功统一 200 + data:null，不使用 204。
+    - 鉴权使用 Authorization: Bearer <accessToken>，不使用 Cookie。
+servers:
+  - url: /api/v1
+    description: 经 oj-gateway 同源访问
+tags:
+  - name: auth
+    description: 注册、登录、刷新、登出
+  - name: user
+    description: 当前用户、密码、收藏、统计
+  - name: problem
+    description: 题目浏览与筛选
+  - name: tag
+    description: 标签
+  - name: submission
+    description: 提交受理与记录
+  - name: ws
+    description: 结果推送
+  - name: stats
+    description: 平台统计
+  - name: admin
+    description: 管理后台
+
+paths:
+  /auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      summary: 注册
+      description: 创建普通用户账号。用户名唯一且创建后不可修改。
+      x-oj-api-id: API-01
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '200':
+          description: 注册成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: 登录
+      description: 返回访问令牌（15 分钟）与刷新令牌（7 天）。
+      x-oj-api-id: API-02
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /auth/refresh:
+    post:
+      operationId: refreshToken
+      tags: [auth]
+      summary: 刷新访问令牌
+      description: 刷新令牌只可用于本接口。改密或禁用后令牌版本失效，返回 20002。
+      x-oj-api-id: API-03
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: 刷新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPairResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: 登出
+      description: 将当前访问令牌 jti 写入黑名单，TTL 等于剩余有效期。
+      x-oj-api-id: API-04
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 登出成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NullResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /users/me/password:
+    put:
+      operationId: changePassword
+      tags: [user]
+      summary: 修改密码
+      description: 同事务递增 token_version，全部旧令牌失效。
+      x-oj-api-id: API-05
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NullResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /users/me:
+    get:
+      operationId: getCurrentUser
+      tags: [user]
+      summary: 当前用户信息
+      x-oj-api-id: API-06
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /problems:
+    get:
+      operationId: listProblems
+      tags: [problem]
+      summary: 题目列表与筛选
+      description: |
+        匿名与普通用户只能看到 PUBLISHED 且未删除的题目，传入 status 被忽略。
+        管理员可传 status=DRAFT|PUBLISHED|UNPUBLISHED 查看未删除的对应数据。
+      x-oj-api-id: API-07
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Keyword'
+        - $ref: '#/components/parameters/Difficulty'
+        - $ref: '#/components/parameters/TagId'
+        - $ref: '#/components/parameters/ProblemStatusFilter'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /problems/{id}:
+    get:
+      operationId: getProblem
+      tags: [problem]
+      summary: 题目详情
+      description: |
+        匿名与普通用户对非 PUBLISHED 题目返回 30001。
+        管理员可读取草稿、下架题目用于编辑，响应带 Cache-Control: no-store。
+      x-oj-api-id: API-08
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /tags:
+    get:
+      operationId: listTags
+      tags: [tag]
+      summary: 标签列表
+      x-oj-api-id: API-09
+      security: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagListResponse'
+
+  /problems/{id}/favorite:
+    post:
+      operationId: favoriteProblem
+      tags: [user, problem]
+      summary: 收藏题目
+      description: 重复收藏视为成功，返回 data:null。
+      x-oj-api-id: API-10
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NullResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: unfavoriteProblem
+      tags: [user, problem]
+      summary: 取消收藏
+      description: 重复取消视为成功，返回 data:null。
+      x-oj-api-id: API-11
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NullResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /users/me/favorites:
+    get:
+      operationId: listFavorites
+      tags: [user]
+      summary: 我的收藏
+      x-oj-api-id: API-12
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /submissions:
+    post:
+      operationId: createSubmission
+      tags: [submission]
+      summary: 提交代码
+      description: |
+        请求体只接受 problemId、language、code、idempotencyKey 四个字段。
+        只写 PENDING 记录与快照，判题异步执行；重复幂等键返回首次结果。
+      x-oj-api-id: API-13
+      x-idempotent: true
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitRequest'
+      responses:
+        '202':
+          description: 已受理
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionAcceptedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    get:
+      operationId: listSubmissions
+      tags: [submission]
+      summary: 我的/某题提交列表
+      description: |
+        非管理员强制注入 userId=当前用户；管理员可查全量。
+        按 created_at DESC, id DESC 游标分页，先查热表，不足一页再查归档表。
+      x-oj-api-id: API-15
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProblemIdQuery'
+        - $ref: '#/components/parameters/SubmissionStatusFilter'
+        - $ref: '#/components/parameters/LanguageFilter'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/UserIdAdminQuery'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /submissions/{publicId}:
+    get:
+      operationId: getSubmission
+      tags: [submission]
+      summary: 提交详情
+      description: |
+        非本人且非管理员返回 30001，不泄露存在性。
+        非终态不返回判题结果字段；终态补齐耗时、内存、错误摘要与逐用例摘要。
+        details 最多 50 条，超出返回 detailsTruncated=true。
+      x-oj-api-id: API-14
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PublicIdPath'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /ws/ticket:
+    post:
+      operationId: createWsTicket
+      tags: [ws]
+      summary: 换取 WebSocket 连接票据
+      description: 票据 60 秒有效、只可使用一次、绑定用户。
+      x-oj-api-id: API-16
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /ws:
+    get:
+      operationId: connectWs
+      tags: [ws]
+      summary: 建立结果推送连接
+      description: |
+        协议升级为 WebSocket，票据一次性使用。
+        客户端发送 {"type":"subscribe","publicIds":["..."]}；服务端只推送终态。
+      x-oj-api-id: API-17
+      x-websocket: true
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/TicketQuery'
+      responses:
+        '101':
+          description: 协议升级成功
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /users/me/stats:
+    get:
+      operationId: getMyStats
+      tags: [user, stats]
+      summary: 我的统计
+      x-oj-api-id: API-18
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserStatsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /stats/overview:
+    get:
+      operationId: getOverview
+      tags: [stats]
+      summary: 平台概览
+      x-oj-api-id: API-19
+      security: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverviewResponse'
+
+  /admin/problems:
+    post:
+      operationId: adminCreateProblem
+      tags: [admin, problem]
+      summary: 创建题目草稿
+      x-oj-api-id: API-20
+      x-required-role: ADMIN
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProblemUpsertRequest'
+      responses:
+        '200':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/problems/{id}:
+    put:
+      operationId: adminUpdateProblem
+      tags: [admin, problem]
+      summary: 编辑题面与限制
+      description: 使用 version 做乐观锁，版本冲突返回 30003。
+      x-oj-api-id: API-21
+      x-required-role: ADMIN
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProblemRequest'
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      operationId: adminDeleteProblem
+      tags: [admin, problem]
+      summary: 逻辑删除题目
+      description: 只置 is_deleted，历史提交仍可查询。
+      x-oj-api-id: API-24
+      x-required-role: ADMIN
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NullResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/problems/{id}/publish:
+    post:
+      operationId: adminPublishProblem
+      tags: [admin, problem]
+      summary: 发布题目
+      description: 发布前校验内容完整与至少一条评测用例，缺失返回 30002，data.missingFields 逐项列出。
+      x-oj-api-id: API-22
+      x-required-role: ADMIN
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: 发布成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NullResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/problems/{id}/unpublish:
+    post:
+      operationId: adminUnpublishProblem
+      tags: [admin, problem]
+      summary: 下架题目
+      x-oj-api-id: API-23
+      x-required-role: ADMIN
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: 下架成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NullResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/problems/{id}/testcases:
+    put:
+      operationId: adminReplaceTestCases
+      tags: [admin, problem]
+      summary: 全量覆盖评测用例
+      description: |
+        1–100 条，每条输入/输出不超过 64KB，总量不超过 8MB。
+        同一事务内递增 case_version、更新元信息、插入新版本；旧版本保留供在途判题读取。
+        请求与响应均不包含 type 字段，也不返回任何用例正文。
+      x-oj-api-id: API-25
+      x-required-role: ADMIN
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestCaseUpsertRequest'
+      responses:
+        '200':
+          description: 覆盖成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestCaseMetaResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/problems/{id}/testcases/meta:
+    get:
+      operationId: adminGetTestCaseMeta
+      tags: [admin, problem]
+      summary: 用例元信息
+      description: 只返回 caseVersion、caseCount、caseBytes、updatedAt，不返回正文或类型。
+      x-oj-api-id: API-26
+      x-required-role: ADMIN
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestCaseMetaResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/users:
+    get:
+      operationId: adminListUsers
+      tags: [admin, user]
+      summary: 用户列表
+      x-oj-api-id: API-27
+      x-required-role: ADMIN
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Keyword'
+        - $ref: '#/components/parameters/UserStatusFilter'
+        - $ref: '#/components/parameters/UserRoleFilter'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/users/{id}/status:
+    put:
+      operationId: adminUpdateUserStatus
+      tags: [admin, user]
+      summary: 禁用与启用
+      description: 禁用同事务递增 token_version；管理员不可禁用自己。
+      x-oj-api-id: API-28
+      x-required-role: ADMIN
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserStatusRequest'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NullResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/tags:
+    post:
+      operationId: adminCreateTag
+      tags: [admin, tag]
+      summary: 创建标签
+      x-oj-api-id: API-29
+      x-required-role: ADMIN
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TagUpsertRequest'
+      responses:
+        '200':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/tags/{id}:
+    put:
+      operationId: adminRenameTag
+      tags: [admin, tag]
+      summary: 重命名标签
+      description: 重名返回 30005；成功后删除标签相关缓存。
+      x-oj-api-id: API-33
+      x-required-role: ADMIN
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TagUpsertRequest'
+      responses:
+        '200':
+          description: 重命名成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      operationId: adminDeleteTag
+      tags: [admin, tag]
+      summary: 删除标签并解除关联
+      description: 只解除 problem_tag 关联，不删除题目；返回 data:null。
+      x-oj-api-id: API-34
+      x-required-role: ADMIN
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NullResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/submissions:
+    get:
+      operationId: adminListSubmissions
+      tags: [admin, submission]
+      summary: 全量提交查询
+      description: 管理员可查全量，支持按用户、题目、状态、语言、时间范围筛选。
+      x-oj-api-id: API-30
+      x-required-role: ADMIN
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserIdAdminQuery'
+        - $ref: '#/components/parameters/ProblemIdQuery'
+        - $ref: '#/components/parameters/SubmissionStatusFilter'
+        - $ref: '#/components/parameters/LanguageFilter'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/health:
+    get:
+      operationId: adminHealth
+      tags: [admin]
+      summary: 健康与积压
+      x-oj-api-id: API-31
+      x-required-role: ADMIN
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/dlq:
+    get:
+      operationId: adminListDlq
+      tags: [admin]
+      summary: 死信列表
+      description: 只返回死信摘要，不返回任务代码或用例正文。
+      x-oj-api-id: API-32
+      x-required-role: ADMIN
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DlqListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 访问令牌，15 分钟有效；携带 userId、role、tokenVersion、jti、exp。
+
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      description: 内部自增编号
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    PublicIdPath:
+      name: publicId
+      in: path
+      required: true
+      description: 提交对外 ULID，26 字符 Crockford Base32
+      schema:
+        type: string
+        pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+    TicketQuery:
+      name: ticket
+      in: query
+      required: true
+      description: 一次性 WebSocket 连接票据
+      schema:
+        type: string
+        minLength: 16
+    Page:
+      name: page
+      in: query
+      description: 页码，从 1 开始；越界返回空列表
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      description: 每页条数，默认 20，最大 100
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Keyword:
+      name: keyword
+      in: query
+      description: 关键字模糊匹配
+      schema:
+        type: string
+        maxLength: 100
+    Difficulty:
+      name: difficulty
+      in: query
+      description: 难度筛选
+      schema:
+        $ref: '#/components/schemas/Difficulty'
+    TagId:
+      name: tagId
+      in: query
+      description: 标签筛选
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    ProblemStatusFilter:
+      name: status
+      in: query
+      description: 题目状态筛选，仅管理员生效
+      schema:
+        $ref: '#/components/schemas/ProblemStatus'
+    ProblemIdQuery:
+      name: problemId
+      in: query
+      description: 题目编号
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    SubmissionStatusFilter:
+      name: status
+      in: query
+      description: 提交状态筛选
+      schema:
+        $ref: '#/components/schemas/SubmissionStatus'
+    LanguageFilter:
+      name: language
+      in: query
+      description: 语言筛选
+      schema:
+        $ref: '#/components/schemas/Language'
+    From:
+      name: from
+      in: query
+      description: 起始时间（含），RFC3339
+      schema:
+        type: string
+        format: date-time
+    To:
+      name: to
+      in: query
+      description: 结束时间（含），RFC3339
+      schema:
+        type: string
+        format: date-time
+    Cursor:
+      name: cursor
+      in: query
+      description: 游标，内容为 (createdAt, id) 的 Base64
+      schema:
+        type: string
+        maxLength: 256
+    UserIdAdminQuery:
+      name: userId
+      in: query
+      description: 用户编号，仅管理员可传；非管理员强制使用当前用户
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    UserStatusFilter:
+      name: status
+      in: query
+      description: 用户状态筛选
+      schema:
+        $ref: '#/components/schemas/UserStatus'
+    UserRoleFilter:
+      name: role
+      in: query
+      description: 角色筛选
+      schema:
+        $ref: '#/components/schemas/UserRole'
+
+  responses:
+    BadRequest:
+      description: 参数缺失或格式错误（10001/10002/10003/10005/10006）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: 未登录、令牌过期或令牌版本失效（20001/20002/20003）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: 账号禁用或无管理员权限（20004/20005）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: 资源不存在或对当前用户不可见（30001）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: 状态、版本、幂等键或名称冲突（30002/30003/30004/30005）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooManyRequests:
+      description: 请求过于频繁（10004），data.retryAfterMs 给出建议等待毫秒数
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ServiceUnavailable:
+      description: 判题或依赖服务不可用（40001）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalError:
+      description: 服务内部错误（90001）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    BaseEnvelope:
+      type: object
+      required: [code, message, data, traceId]
+      properties:
+        code:
+          type: integer
+          format: int32
+          description: 业务码，成功为 0
+        message:
+          type: string
+          description: 可直接展示的中文提示
+        data:
+          description: 业务数据；失败时一般为 null
+        traceId:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: 网关生成的 32 位十六进制链路标识
+
+    ApiErrorData:
+      type:
+        - object
+        - 'null'
+      properties:
+        retryAfterMs:
+          type: integer
+          minimum: 0
+        missingFields:
+          type: array
+          items:
+            type: string
+        currentVersion:
+          type: integer
+          minimum: 1
+
+    ErrorResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseEnvelope'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ApiErrorData'
+
+    NullResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: 'null'
+
+    SubmissionStatus:
+      type: string
+      enum:
+        - PENDING
+        - JUDGING
+        - ACCEPTED
+        - WRONG_ANSWER
+        - TIME_LIMIT_EXCEEDED
+        - MEMORY_LIMIT_EXCEEDED
+        - RUNTIME_ERROR
+        - COMPILE_ERROR
+
+    ProblemStatus:
+      type: string
+      enum:
+        - DRAFT
+        - PUBLISHED
+        - UNPUBLISHED
+
+    Difficulty:
+      type: string
+      enum:
+        - EASY
+        - MEDIUM
+        - HARD
+
+    UserRole:
+      type: string
+      enum:
+        - USER
+        - ADMIN
+
+    UserStatus:
+      type: string
+      enum:
+        - ACTIVE
+        - DISABLED
+
+    Language:
+      type: string
+      enum:
+        - c
+        - cpp
+        - java
+        - python
+        - go
+
+    RegisterRequest:
+      type: object
+      required: [username, password]
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          pattern: '^[A-Za-z0-9_]{3,32}$'
+        password:
+          type: string
+          minLength: 8
+          maxLength: 64
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 32
+        password:
+          type: string
+          minLength: 1
+          maxLength: 64
+
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      additionalProperties: false
+      properties:
+        refreshToken:
+          type: string
+          minLength: 16
+
+    ChangePasswordRequest:
+      type: object
+      required: [oldPassword, newPassword]
+      additionalProperties: false
+      properties:
+        oldPassword:
+          type: string
+          minLength: 1
+          maxLength: 64
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 64
+
+    UpdateUserStatusRequest:
+      type: object
+      required: [status]
+      additionalProperties: false
+      properties:
+        status:
+          $ref: '#/components/schemas/UserStatus'
+
+    TagUpsertRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 32
+
+    Tag:
+      type: object
+      required: [id, name, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          maxLength: 32
+        createdAt:
+          type: string
+          format: date-time
+
+    UserProfile:
+      type: object
+      required: [id, username, role, status, submitCount, solvedCount, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        username:
+          type: string
+          maxLength: 32
+        role:
+          $ref: '#/components/schemas/UserRole'
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        submitCount:
+          type: integer
+          minimum: 0
+        solvedCount:
+          type: integer
+          minimum: 0
+        lastLoginAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    AuthTokens:
+      type: object
+      required: [accessToken, refreshToken, expiresIn]
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        expiresIn:
+          type: integer
+          description: 访问令牌剩余有效秒数，默认 900
+          minimum: 1
+
+    LoginResult:
+      allOf:
+        - $ref: '#/components/schemas/AuthTokens'
+        - type: object
+          required: [user]
+          properties:
+            user:
+              $ref: '#/components/schemas/UserProfile'
+
+    ProblemSummary:
+      type: object
+      required: [id, title, difficulty, status, tags, submitCount, acceptedCount, acceptanceRate, updatedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+          maxLength: 100
+        difficulty:
+          $ref: '#/components/schemas/Difficulty'
+        status:
+          $ref: '#/components/schemas/ProblemStatus'
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tag'
+        submitCount:
+          type: integer
+          minimum: 0
+        acceptedCount:
+          type: integer
+          minimum: 0
+        acceptanceRate:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        favorited:
+          type: boolean
+          default: false
+        updatedAt:
+          type: string
+          format: date-time
+
+    ProblemDetail:
+      allOf:
+        - $ref: '#/components/schemas/ProblemSummary'
+        - type: object
+          required: [description, timeLimitMs, memoryLimitMb, version, createdAt]
+          properties:
+            description:
+              type: string
+            inputDesc:
+              type:
+                - string
+                - 'null'
+            outputDesc:
+              type:
+                - string
+                - 'null'
+            sampleInput:
+              type:
+                - string
+                - 'null'
+            sampleOutput:
+              type:
+                - string
+                - 'null'
+            hint:
+              type:
+                - string
+                - 'null'
+            timeLimitMs:
+              type: integer
+              minimum: 1
+            memoryLimitMb:
+              type: integer
+              minimum: 1
+            version:
+              type: integer
+              minimum: 1
+              description: 乐观锁版本，仅用于并发编辑
+            createdAt:
+              type: string
+              format: date-time
+
+    ProblemUpsertRequest:
+      type: object
+      required: [title, difficulty, description]
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        difficulty:
+          $ref: '#/components/schemas/Difficulty'
+        description:
+          type: string
+        inputDesc:
+          type:
+            - string
+            - 'null'
+        outputDesc:
+          type:
+            - string
+            - 'null'
+        sampleInput:
+          type:
+            - string
+            - 'null'
+        sampleOutput:
+          type:
+            - string
+            - 'null'
+        hint:
+          type:
+            - string
+            - 'null'
+        timeLimitMs:
+          type: integer
+          minimum: 1
+          default: 1000
+        memoryLimitMb:
+          type: integer
+          minimum: 1
+          default: 256
+
+    UpdateProblemRequest:
+      allOf:
+        - $ref: '#/components/schemas/ProblemUpsertRequest'
+        - type: object
+          required: [version]
+          properties:
+            version:
+              type: integer
+              minimum: 1
+
+    SubmitRequest:
+      type: object
+      required: [problemId, language, code, idempotencyKey]
+      additionalProperties: false
+      properties:
+        problemId:
+          type: integer
+          format: int64
+          minimum: 1
+        language:
+          $ref: '#/components/schemas/Language'
+        code:
+          type: string
+          minLength: 1
+          maxLength: 65536
+          description: 源代码，服务端按 64KB 上限校验
+        idempotencyKey:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: 客户端生成的 UUID v4，重试复用
+
+    SubmissionAccepted:
+      type: object
+      required: [publicId, status, createdAt]
+      properties:
+        publicId:
+          type: string
+          pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+        status:
+          type: string
+          enum: [PENDING]
+        createdAt:
+          type: string
+          format: date-time
+
+    CaseResult:
+      type: object
+      required: [caseNo, status, timeMs, memoryKb]
+      properties:
+        caseNo:
+          type: integer
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/SubmissionStatus'
+        timeMs:
+          type: integer
+          minimum: 0
+        memoryKb:
+          type: integer
+          minimum: 0
+
+    SubmissionSummary:
+      type: object
+      required: [publicId, problemId, problemTitle, language, status, createdAt]
+      properties:
+        publicId:
+          type: string
+          pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+        problemId:
+          type: integer
+          format: int64
+        problemTitle:
+          type: string
+          maxLength: 100
+        language:
+          $ref: '#/components/schemas/Language'
+        status:
+          $ref: '#/components/schemas/SubmissionStatus'
+        judgeTimeMs:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+        judgeMemoryKb:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+
+    SubmissionDetail:
+      allOf:
+        - $ref: '#/components/schemas/SubmissionSummary'
+        - type: object
+          required: [code, codeLength, timeLimitMs, memoryLimitMb, caseVersion, caseCount]
+          properties:
+            code:
+              type: string
+            codeLength:
+              type: integer
+              minimum: 0
+            timeLimitMs:
+              type: integer
+              minimum: 1
+            memoryLimitMb:
+              type: integer
+              minimum: 1
+            caseVersion:
+              type: integer
+              minimum: 0
+            caseCount:
+              type: integer
+              minimum: 0
+            errorMessage:
+              type:
+                - string
+                - 'null'
+              maxLength: 512
+            details:
+              type:
+                - array
+                - 'null'
+              maxItems: 50
+              items:
+                $ref: '#/components/schemas/CaseResult'
+            detailsTruncated:
+              type: boolean
+              default: false
+            judgeStartedAt:
+              type:
+                - string
+                - 'null'
+              format: date-time
+            judgeFinishedAt:
+              type:
+                - string
+                - 'null'
+              format: date-time
+
+    Ticket:
+      type: object
+      required: [ticket, expiresIn]
+      properties:
+        ticket:
+          type: string
+        expiresIn:
+          type: integer
+          description: 票据有效秒数，固定 60
+          minimum: 1
+
+    UserStats:
+      type: object
+      required: [submitCount, solvedCount]
+      properties:
+        submitCount:
+          type: integer
+          minimum: 0
+        solvedCount:
+          type: integer
+          minimum: 0
+
+    DifficultyDistribution:
+      type: object
+      required: [EASY, MEDIUM, HARD]
+      properties:
+        EASY:
+          type: integer
+          minimum: 0
+        MEDIUM:
+          type: integer
+          minimum: 0
+        HARD:
+          type: integer
+          minimum: 0
+
+    Overview:
+      type: object
+      required: [userCount, problemCount, submissionCount, acceptedSubmissionCount, acceptanceRate, difficultyDistribution]
+      properties:
+        userCount:
+          type: integer
+          minimum: 0
+        problemCount:
+          type: integer
+          minimum: 0
+        submissionCount:
+          type: integer
+          minimum: 0
+        acceptedSubmissionCount:
+          type: integer
+          minimum: 0
+        acceptanceRate:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        difficultyDistribution:
+          $ref: '#/components/schemas/DifficultyDistribution'
+
+    TestCaseItem:
+      type: object
+      required: [caseNo, input, output]
+      additionalProperties: false
+      properties:
+        caseNo:
+          type: integer
+          minimum: 1
+          maximum: 100
+        input:
+          type: string
+          maxLength: 65536
+        output:
+          type: string
+          maxLength: 65536
+
+    TestCaseUpsertRequest:
+      type: object
+      required: [cases]
+      additionalProperties: false
+      properties:
+        cases:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/TestCaseItem'
+
+    TestCaseMeta:
+      type: object
+      required: [caseVersion, caseCount, caseBytes, updatedAt]
+      properties:
+        caseVersion:
+          type: integer
+          minimum: 0
+        caseCount:
+          type: integer
+          minimum: 0
+        caseBytes:
+          type: integer
+          format: int64
+          minimum: 0
+        updatedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+
+    Health:
+      type: object
+      required: [status, queueBacklog, pelOldestSeconds, heartbeatMissing, dlqCount, checkedAt]
+      properties:
+        status:
+          type: string
+          enum: [UP, DEGRADED, DOWN]
+        queueBacklog:
+          type: integer
+          minimum: 0
+        pelOldestSeconds:
+          type: integer
+          minimum: 0
+        heartbeatMissing:
+          type: integer
+          minimum: 0
+        dlqCount:
+          type: integer
+          minimum: 0
+        checkedAt:
+          type: string
+          format: date-time
+
+    DlqEntry:
+      type: object
+      required: [messageId, owner, stream, reason, failedAt]
+      properties:
+        messageId:
+          type: string
+        owner:
+          type: string
+          enum: [go, spring, fastapi]
+        stream:
+          type: string
+        reason:
+          type: string
+        failedAt:
+          type: string
+          format: date-time
+
+    PageMeta:
+      type: object
+      required: [page, pageSize, total]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+
+    UserResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: '#/components/schemas/UserProfile'
+
+    SessionResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: '#/components/schemas/LoginResult'
+
+    TokenPairResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: '#/components/schemas/AuthTokens'
+
+    ProblemResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: '#/components/schemas/ProblemDetail'
+
+    ProblemListResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageMeta'
+                - type: object
+                  required: [items]
+                  properties:
+                    items:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/ProblemSummary'
+
+    TagResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: '#/components/schemas/Tag'
+
+    TagListResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/Tag'
+
+    SubmissionAcceptedResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: '#/components/schemas/SubmissionAccepted'
+
+    SubmissionResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: '#/components/schemas/SubmissionDetail'
+
+    SubmissionListResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [items, nextCursor]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/SubmissionSummary'
+                nextCursor:
+                  type:
+                    - string
+                    - 'null'
+
+    TicketResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: '#/components/schemas/Ticket'
+
+    UserStatsResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: '#/components/schemas/UserStats'
+
+    OverviewResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: '#/components/schemas/Overview'
+
+    TestCaseMetaResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: '#/components/schemas/TestCaseMeta'
+
+    UserListResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageMeta'
+                - type: object
+                  required: [items]
+                  properties:
+                    items:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/UserProfile'
+
+    HealthResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              $ref: '#/components/schemas/Health'
+
+    DlqListResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [items, total]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/DlqEntry'
+                total:
+                  type: integer
+                  minimum: 0

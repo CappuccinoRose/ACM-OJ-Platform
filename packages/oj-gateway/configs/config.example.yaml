@@ -1,0 +1,13 @@
+# oj-gateway 配置（环境变量优先，示例仅作说明）
+env: dev
+port: "8080"
+
+# 生产固定单一目标；开发/测试才接受 X-OJ-Backend
+backendTarget: go
+backends:
+  go: http://127.0.0.1:8081
+  spring: http://127.0.0.1:8082
+  fastapi: http://127.0.0.1:8083
+
+# 生产由网关托管前端 dist；开发可留空，由 Vite 提供页面
+webDist: ../oj-web/dist

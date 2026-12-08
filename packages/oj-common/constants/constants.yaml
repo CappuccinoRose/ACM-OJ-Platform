@@ -1,0 +1,206 @@
+# ACM-OJ 共享常量（唯一手工维护口径）
+# 消费方：三套业务后端、网关、判题引擎、前端、契约检查脚本。
+# 对外枚举一律用字符串；数据库微整型映射只在数据访问层发生。
+version: 1
+
+enums:
+  submissionStatus:
+    - PENDING
+    - JUDGING
+    - ACCEPTED
+    - WRONG_ANSWER
+    - TIME_LIMIT_EXCEEDED
+    - MEMORY_LIMIT_EXCEEDED
+    - RUNTIME_ERROR
+    - COMPILE_ERROR
+  submissionStatusDb:
+    PENDING: 0
+    JUDGING: 1
+    ACCEPTED: 2
+    WRONG_ANSWER: 3
+    TIME_LIMIT_EXCEEDED: 4
+    MEMORY_LIMIT_EXCEEDED: 5
+    RUNTIME_ERROR: 6
+    COMPILE_ERROR: 7
+  terminalSubmissionStatus:
+    - ACCEPTED
+    - WRONG_ANSWER
+    - TIME_LIMIT_EXCEEDED
+    - MEMORY_LIMIT_EXCEEDED
+    - RUNTIME_ERROR
+    - COMPILE_ERROR
+  problemStatus:
+    - DRAFT
+    - PUBLISHED
+    - UNPUBLISHED
+  problemStatusDb:
+    DRAFT: 0
+    PUBLISHED: 1
+    UNPUBLISHED: 2
+  difficulty:
+    - EASY
+    - MEDIUM
+    - HARD
+  difficultyDb:
+    EASY: 1
+    MEDIUM: 2
+    HARD: 3
+  userRole:
+    - USER
+    - ADMIN
+  userRoleDb:
+    USER: 0
+    ADMIN: 1
+  userStatus:
+    - ACTIVE
+    - DISABLED
+  userStatusDb:
+    ACTIVE: 1
+    DISABLED: 2
+  language:
+    - c
+    - cpp
+    - java
+    - python
+    - go
+
+# §3.7 关键常量；单位已在键名中声明。
+limits:
+  codeMaxBytes: 65536
+  testCaseMaxCount: 100
+  testCaseItemMaxBytes: 65536
+  testCaseTotalMaxBytes: 8388608
+  compileOutputMaxBytes: 8192
+  runOutputMaxBytes: 1048576
+  judgeTotalTimeoutMs: 60000
+  languageTimeMultiplier:
+    c: 1.0
+    cpp: 1.0
+    java: 2.0
+    python: 3.0
+    go: 1.0
+  heartbeatIntervalSeconds: 30
+  heartbeatTtlSeconds: 90
+  wsTicketTtlSeconds: 60
+  submitRatePerUserPerSecond: 1
+  pageSizeDefault: 20
+  pageSizeMax: 100
+  hotRetentionDays: 30
+  judgeDetailMaxItems: 50
+  errorMessageMaxChars: 512
+  maxBackendRedelivery: 3
+
+# 错误码：HTTP 类别 + 可直接展示的中文文案。
+errorCodes:
+  0:
+    http: [200, 202]
+    zh: 成功
+    en: OK
+  10001:
+    http: [400]
+    zh: 参数缺失或格式错误
+    en: Invalid request parameter
+  10002:
+    http: [400]
+    zh: 代码超长
+    en: Code is too long
+  10003:
+    http: [400]
+    zh: 语言不支持
+    en: Unsupported language
+  10004:
+    http: [429]
+    zh: 请求过于频繁
+    en: Too many requests
+  10005:
+    http: [400]
+    zh: 幂等键缺失
+    en: Idempotency key is required
+  10006:
+    http: [400]
+    zh: 用例数量或体积不符合要求
+    en: Invalid test case count or size
+  20001:
+    http: [401]
+    zh: 未登录或令牌过期
+    en: Authentication required
+  20002:
+    http: [401]
+    zh: 令牌版本失效
+    en: Token version is stale
+  20003:
+    http: [401]
+    zh: 用户名或密码错误
+    en: Invalid username or password
+  20004:
+    http: [403]
+    zh: 账号已禁用
+    en: Account is disabled
+  20005:
+    http: [403]
+    zh: 无管理员权限
+    en: Administrator permission required
+  30001:
+    http: [404]
+    zh: 资源不存在
+    en: Resource not found
+  30002:
+    http: [409]
+    zh: 状态不允许该操作
+    en: Operation is not allowed in current state
+  30003:
+    http: [409]
+    zh: 版本冲突
+    en: Version conflict
+  30004:
+    http: [409]
+    zh: 幂等键归属他人
+    en: Idempotency key belongs to another user
+  30005:
+    http: [409]
+    zh: 名称已存在
+    en: Name already exists
+  40001:
+    http: [503]
+    zh: 判题服务暂不可用
+    en: Judge service unavailable
+  90001:
+    http: [500]
+    zh: 服务内部错误
+    en: Internal server error
+
+# Redis 逻辑库分工固定，不混用。
+redisDatabases:
+  cache: 0
+  queue: 1
+  limit: 2
+  pubsub: 3
+
+queues:
+  taskStreams:
+    go: judge:tasks:go
+    spring: judge:tasks:spring
+    fastapi: judge:tasks:fastapi
+  resultStreams:
+    go: judge:results:go
+    spring: judge:results:spring
+    fastapi: judge:results:fastapi
+  taskConsumerGroups:
+    go: judge-workers-go
+    spring: judge-workers-spring
+    fastapi: judge-workers-fastapi
+  resultConsumerGroups:
+    go: result-workers-go
+    spring: result-workers-spring
+    fastapi: result-workers-fastapi
+  queuedSetPattern: 'judge:queued:<owner>'
+  heartbeatKeyPattern: 'judge:heartbeat:<submissionId>'
+  wsChannelPattern: 'ws:submission:<publicId>'
+
+# §2.7 缓存 TTL（秒）。
+cacheTtlSeconds:
+  problemList: 300
+  problemDetail: 1800
+  tagList: 3600
+  userStats: 300
+  problemRate: 600

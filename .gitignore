@@ -1,0 +1,39 @@
+# 环境与密钥
+.env
+deploy/env/.env
+*.local
+
+# Node
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# Java
+target/
+*.class
+*.jar
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+
+# Go
+bin/
+*.exe
+*.test
+coverage.out
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# 日志与本地数据
+*.log
+mysql-data/
+redis-data/

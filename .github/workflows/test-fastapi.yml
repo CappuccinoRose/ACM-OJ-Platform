@@ -1,0 +1,31 @@
+name: test-fastapi
+
+on:
+  push:
+    paths:
+      - "packages/oj-fastapi/**"
+      - ".github/workflows/test-fastapi.yml"
+  pull_request:
+    paths:
+      - "packages/oj-fastapi/**"
+      - ".github/workflows/test-fastapi.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: packages/oj-fastapi/requirements.txt
+      - name: Install dependencies
+        working-directory: packages/oj-fastapi
+        run: python -m pip install -r requirements.txt
+      - name: Compile
+        working-directory: packages/oj-fastapi
+        run: python -m compileall -q app
+      - name: Import app
+        working-directory: packages/oj-fastapi
+        run: python -c "from app.main import app; assert app.title == 'ACM-OJ FastAPI'"

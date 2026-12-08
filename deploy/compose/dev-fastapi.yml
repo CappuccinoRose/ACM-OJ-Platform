@@ -1,0 +1,141 @@
+# 开发单后端环境（FastAPI）：基础设施 + 迁移 + oj-fastapi + 网关 + Vite + 引擎骨架。
+# 启动：docker compose -f deploy/compose/dev-fastapi.yml up --build
+name: acm-oj-dev-fastapi
+
+services:
+  mysql:
+    image: mysql:8.0
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-dev_root_password}
+      MYSQL_ROOT_HOST: "%"
+      TZ: Asia/Shanghai
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+
+  redis:
+    image: redis:7-alpine
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory-policy
+      - noeviction
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build:
+      context: ../../scripts/migrate
+      dockerfile: Dockerfile
+    environment:
+      MIGRATE_DB_HOST: mysql
+      MIGRATE_DB_PORT: "3306"
+      MIGRATE_DB_USER: root
+      MIGRATE_DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-dev_root_password}
+      OJ_APP_DB_PASSWORD: ${OJ_APP_DB_PASSWORD:-dev_app_password}
+      OJ_ENGINE_DB_PASSWORD: ${OJ_ENGINE_DB_PASSWORD:-dev_engine_password}
+      OJ_MIGRATOR_DB_PASSWORD: ${OJ_MIGRATOR_DB_PASSWORD:-dev_migrator_password}
+    command: ["--apply-grants"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: "no"
+
+  oj-fastapi:
+    build:
+      context: ../../packages/oj-fastapi
+      dockerfile: Dockerfile
+    environment:
+      PORT: "8083"
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: oj
+      DB_USER: oj_app
+      DB_PASSWORD: ${OJ_APP_DB_PASSWORD:-dev_app_password}
+      REDIS_ADDR: redis:6379
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
+      SNOWFLAKE_WORKER_ID: "3"
+      BACKEND_TARGET: fastapi
+      TZ: Asia/Shanghai
+    ports:
+      - "8083:8083"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  oj-judger:
+    build:
+      context: ../../packages/oj-judger
+      dockerfile: Dockerfile
+    environment:
+      ENGINE_SLOTS: "4"
+      ENGINE_TASK_STREAMS: judge:tasks:fastapi
+      ENGINE_RESULT_STREAM: judge:results:fastapi
+      ENGINE_CONSUMER_GROUP: judge-workers-fastapi
+      REDIS_ADDR: redis:6379
+      JUDGE_DB_HOST: mysql
+      JUDGE_DB_NAME: oj_judge
+      JUDGE_DB_USER: oj_engine_ro
+      JUDGE_DB_PASSWORD: ${OJ_ENGINE_DB_PASSWORD:-dev_engine_password}
+      TZ: Asia/Shanghai
+    depends_on:
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  gateway:
+    build:
+      context: ../../packages/oj-gateway
+      dockerfile: Dockerfile
+    environment:
+      PORT: "8080"
+      OJ_ENV: dev
+      BACKEND_TARGET: fastapi
+      OJ_BACKEND_FASTAPI_URL: http://oj-fastapi:8083
+      TZ: Asia/Shanghai
+    ports:
+      - "8080:8080"
+
+  oj-web:
+    image: node:20-alpine
+    working_dir: /app
+    command: ["sh", "-c", "npm install && npm run dev -- --host 0.0.0.0"]
+    environment:
+      OJ_GATEWAY_URL: http://gateway:8080
+    volumes:
+      - ../../packages/oj-web:/app
+      - web-node-modules:/app/node_modules
+    ports:
+      - "5173:5173"
+    depends_on:
+      - gateway
+
+volumes:
+  mysql-data:
+  redis-data:
+  web-node-modules:
