@@ -1,65 +1,52 @@
-// oj-server 是 Go + Gin 单体后端骨架。
+// oj-server 是 Go + Gin 单体后端。
 //
-// 模块边界固定为 user、problem、submission、judge、notify、statistic、auth 七个业务模块，
-// 数据访问集中在 internal/db 与 internal/repository；不引入 go-zero，不做 RPC 拆分。
-// M0/M1 只提供进程骨架，34 个接口在 M2 按 openapi.yaml 实现。
+// M2 已实现 auth、user、problem、submission 四个业务模块，以及 judge 结果回写、
+// notify WebSocket 推送；其余管理接口按 openapi.yaml 逐轮补齐。
 package main
 
 import (
 	"context"
 	"log"
 	"net/http"
-	"os"
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
-	"github.com/gin-gonic/gin"
+	"github.com/acm-oj/oj-go/internal/app"
+	"github.com/acm-oj/oj-go/internal/config"
 )
 
 func main() {
-	port := envOr("PORT", "8081")
-	if envOr("GIN_MODE", "") == "" {
-		gin.SetMode(gin.ReleaseMode)
+	cfg := config.Load()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	application, err := app.New(ctx, cfg)
+	if err != nil {
+		log.Fatalf("oj-go init: %v", err)
 	}
-
-	router := gin.New()
-	router.Use(gin.Recovery())
-	router.GET("/healthz", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"status": "ok", "service": "oj-go"})
-	})
-
-	// 34 个接口统一挂在 /api/v1 下，M2 按模块注册；此处不提前定义任何业务路由。
-	api := router.Group("/api/v1")
-	_ = api
+	defer application.Close()
+	application.LogStartup()
+	application.StartWorkers(ctx)
 
 	server := &http.Server{
-		Addr:              ":" + port,
-		Handler:           router,
+		Addr:              ":" + cfg.Port,
+		Handler:           application.Router(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	go func() {
-		log.Printf("oj-go listening on :%s", port)
+		log.Printf("oj-go listening on :%s", cfg.Port)
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("oj-go serve: %v", err)
 		}
 	}()
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 	<-ctx.Done()
-
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		log.Printf("oj-go shutdown: %v", err)
 	}
-}
-
-func envOr(key, fallback string) string {
-	if value := os.Getenv(key); value != "" {
-		return value
-	}
-	return fallback
 }

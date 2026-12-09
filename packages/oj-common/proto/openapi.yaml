@@ -1468,14 +1468,49 @@ components:
           default: 256
 
     UpdateProblemRequest:
-      allOf:
-        - $ref: '#/components/schemas/ProblemUpsertRequest'
-        - type: object
-          required: [version]
-          properties:
-            version:
-              type: integer
-              minimum: 1
+      type: object
+      required: [title, difficulty, description, version]
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        difficulty:
+          $ref: '#/components/schemas/Difficulty'
+        description:
+          type: string
+        inputDesc:
+          type:
+            - string
+            - 'null'
+        outputDesc:
+          type:
+            - string
+            - 'null'
+        sampleInput:
+          type:
+            - string
+            - 'null'
+        sampleOutput:
+          type:
+            - string
+            - 'null'
+        hint:
+          type:
+            - string
+            - 'null'
+        timeLimitMs:
+          type: integer
+          minimum: 1
+          default: 1000
+        memoryLimitMb:
+          type: integer
+          minimum: 1
+          default: 256
+        version:
+          type: integer
+          minimum: 1
 
     SubmitRequest:
       type: object
