@@ -95,7 +95,8 @@ python scripts/contract-check.py
   `submit_record_archive`、`problem_favorite`；
 - 判题 schema `oj_judge`：`test_case` 与只读元信息视图 `test_case_meta`；
 - 迁移记录表固定在 `oj_judge.schema_migration`，业务账号无法访问；
-- 用例正文非对称授权：`oj_app` 只能 INSERT/DELETE `test_case`、只能读视图；
+- 用例正文非对称授权：`oj_app` 对 `test_case` 仅 INSERT/DELETE，另有
+  `problem_id`、`case_version` 两列的只读权限用于按版本清理，正文列不可读；
   `oj_engine_ro` 只能 SELECT `test_case`，无业务库权限；
 - 迁移文件只增不改；修改已应用文件会被校验和拦截。
 

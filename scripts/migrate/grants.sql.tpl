@@ -8,6 +8,8 @@
 CREATE USER IF NOT EXISTS 'oj_app'@'%' IDENTIFIED BY '__OJ_APP_PASSWORD__';
 ALTER USER 'oj_app'@'%' IDENTIFIED BY '__OJ_APP_PASSWORD__';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `oj`.* TO 'oj_app'@'%';
+-- 列级 SELECT 仅用于按题目/版本清理，不包含 input_data/output_data；正文仍不可读。
+GRANT SELECT (`problem_id`, `case_version`) ON `oj_judge`.`test_case` TO 'oj_app'@'%';
 GRANT INSERT, DELETE ON `oj_judge`.`test_case` TO 'oj_app'@'%';
 GRANT SELECT ON `oj_judge`.`test_case_meta` TO 'oj_app'@'%';
 
@@ -19,5 +21,3 @@ CREATE USER IF NOT EXISTS 'oj_migrator'@'%' IDENTIFIED BY '__OJ_MIGRATOR_PASSWOR
 ALTER USER 'oj_migrator'@'%' IDENTIFIED BY '__OJ_MIGRATOR_PASSWORD__';
 GRANT ALL PRIVILEGES ON `oj`.* TO 'oj_migrator'@'%';
 GRANT ALL PRIVILEGES ON `oj_judge`.* TO 'oj_migrator'@'%';
-
-FLUSH PRIVILEGES;

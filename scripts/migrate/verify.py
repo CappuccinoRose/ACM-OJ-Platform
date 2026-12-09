@@ -35,7 +35,7 @@ EXPECTED_TABLES = {
     ("oj", "problem_favorite"),
     ("oj_judge", "test_case"),
 }
-DENIED = 1142
+DENIED = {1142, 1143}  # 1142 表级拒绝；1143 列级拒绝
 
 
 class VerifyError(RuntimeError):
@@ -79,7 +79,7 @@ def must_deny(conn: pymysql.connections.Connection, sql: str, params: Iterable[o
     try:
         query(conn, sql, params)
     except pymysql.MySQLError as exc:
-        if exc.args and exc.args[0] == DENIED:
+        if exc.args and exc.args[0] in DENIED:
             return
         raise VerifyError(f"预期权限拒绝但得到其他错误: {sql} -> {exc}") from exc
     raise VerifyError(f"预期权限拒绝但执行成功: {sql}")
@@ -100,7 +100,11 @@ def main() -> int:
                 WHERE table_schema IN ('oj', 'oj_judge') AND table_type = 'BASE TABLE'
                 """,
             )
-            actual = {(row[0], row[1]) for row in rows}
+            actual = {
+                (row[0], row[1])
+                for row in rows
+                if not (row[0] == "oj_judge" and row[1] == "schema_migration")
+            }
             if actual != EXPECTED_TABLES:
                 missing = EXPECTED_TABLES - actual
                 extra = actual - EXPECTED_TABLES
@@ -131,6 +135,7 @@ def main() -> int:
                 (900001, 1, 1, "1 2", "3"),
             )
             must_deny(app, "SELECT input_data FROM oj_judge.test_case LIMIT 1")
+            must_succeed(app, "SELECT problem_id, case_version FROM oj_judge.test_case LIMIT 1")
             must_deny(app, "UPDATE oj_judge.test_case SET input_data = 'x' WHERE problem_id = 900001")
             meta = must_succeed(app, "SELECT COUNT(*) FROM oj_judge.test_case_meta WHERE problem_id = 900001")
             if meta[0][0] != 1:

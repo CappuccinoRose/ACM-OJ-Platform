@@ -118,6 +118,9 @@ services:
       OJ_ENV: dev
       BACKEND_TARGET: go
       OJ_BACKEND_GO_URL: http://oj-go:8081
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
+      GATEWAY_RATE_LIMIT_RPS: "200"
+      GATEWAY_RATE_LIMIT_BURST: "400"
       TZ: Asia/Shanghai
     ports:
       - "8080:8080"
