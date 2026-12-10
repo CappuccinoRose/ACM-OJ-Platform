@@ -7,15 +7,12 @@ spring:
   datasource:
     url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:oj}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
     username: ${DB_USER:oj_app}
-    password: ${DB_PASSWORD:}
+    password: ${DB_PASSWORD:dev_app_password}
     hikari:
       maximum-pool-size: ${DB_MAX_OPEN:30}
+      minimum-idle: ${DB_MAX_IDLE:10}
   jackson:
     time-zone: Asia/Shanghai
-
-mybatis-plus:
-  configuration:
-    map-underscore-to-camel-case: true
 
 management:
   endpoints:

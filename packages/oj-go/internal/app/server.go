@@ -131,7 +131,7 @@ func (a *App) Router() *gin.Engine {
 	submissionHandler := submission.NewHandler(store, queuePublisher, limiter, a.snowflake, a.cfg)
 	ticketStore := notify.NewTicketStore(a.redis[0])
 	notifyHandler := notify.NewHandler(ticketStore, a.hub, store)
-	statisticHandler := statistic.NewHandler(store)
+	statisticHandler := statistic.NewHandler(store, a.redis[1], a.cfg.Owner)
 
 	api := router.Group("/api/v1")
 	api.POST("/auth/register", authHandler.Register)
@@ -176,6 +176,8 @@ func (a *App) Router() *gin.Engine {
 	admin.PUT("/tags/:id", problemHandler.AdminRenameTag)
 	admin.DELETE("/tags/:id", problemHandler.AdminDeleteTag)
 	admin.GET("/submissions", submissionHandler.List)
+	admin.GET("/health", statisticHandler.Health)
+	admin.GET("/dlq", statisticHandler.Dlq)
 
 	return router
 }

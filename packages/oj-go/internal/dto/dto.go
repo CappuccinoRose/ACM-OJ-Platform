@@ -218,3 +218,22 @@ type Ticket struct {
 	Ticket    string `json:"ticket"`
 	ExpiresIn int64  `json:"expiresIn"`
 }
+
+// Health 对应 Health。
+type Health struct {
+	Status           string `json:"status"`
+	QueueBacklog     int64  `json:"queueBacklog"`
+	PelOldestSeconds int64  `json:"pelOldestSeconds"`
+	HeartbeatMissing int64  `json:"heartbeatMissing"`
+	DlqCount         int64  `json:"dlqCount"`
+	CheckedAt        string `json:"checkedAt"`
+}
+
+// DlqEntry 对应 DlqEntry。
+type DlqEntry struct {
+	MessageID string `json:"messageId"`
+	Owner     string `json:"owner"`
+	Stream    string `json:"stream"`
+	Reason    string `json:"reason"`
+	FailedAt  string `json:"failedAt"`
+}

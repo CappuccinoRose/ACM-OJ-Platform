@@ -4,12 +4,18 @@ on:
   push:
     paths:
       - "packages/oj-common/**"
+      - "packages/oj-go/**"
+      - "packages/oj-spring/**"
+      - "packages/oj-fastapi/**"
       - "scripts/**"
       - "deploy/**"
       - ".github/workflows/contract-test.yml"
   pull_request:
     paths:
       - "packages/oj-common/**"
+      - "packages/oj-go/**"
+      - "packages/oj-spring/**"
+      - "packages/oj-fastapi/**"
       - "scripts/**"
       - "deploy/**"
       - ".github/workflows/contract-test.yml"
@@ -79,3 +85,69 @@ jobs:
         run: python scripts/migrate/run.py --reapply
       - name: Verify schema and asymmetric grants
         run: python scripts/migrate/verify.py
+
+  three-stack-contract:
+    name: 三栈契约逐项比对
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: dev_root_password
+          MYSQL_ROOT_HOST: "%"
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pdev_root_password --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=40
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=20
+    env:
+      MIGRATE_DB_HOST: 127.0.0.1
+      MIGRATE_DB_PORT: "3306"
+      MIGRATE_DB_USER: root
+      MIGRATE_DB_PASSWORD: dev_root_password
+      OJ_APP_DB_PASSWORD: dev_app_password
+      OJ_ENGINE_DB_PASSWORD: dev_engine_password
+      OJ_MIGRATOR_DB_PASSWORD: dev_migrator_password
+      CONTRACT_DB_HOST: 127.0.0.1
+      CONTRACT_DB_PORT: "3306"
+      CONTRACT_DB_USER: root
+      CONTRACT_DB_PASSWORD: dev_root_password
+      CONTRACT_REDIS_HOST: 127.0.0.1
+      CONTRACT_REDIS_PORT: "6379"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            scripts/requirements.txt
+            scripts/migrate/requirements.txt
+            packages/oj-fastapi/requirements.txt
+      - name: Install Python dependencies
+        run: |
+          python -m pip install -r scripts/requirements.txt
+          python -m pip install -r scripts/migrate/requirements.txt
+          python -m pip install -r packages/oj-fastapi/requirements.txt
+      - name: Apply migrations and grants
+        run: python scripts/migrate/run.py --apply-grants
+      - name: Run three-stack contract test
+        run: python scripts/contract-test.py

@@ -35,6 +35,7 @@ Thumbs.db
 
 # 日志与本地数据
 *.log
+.tmp/
 mysql-data/
 redis-data/
 packages/oj-judger/images/digests.env

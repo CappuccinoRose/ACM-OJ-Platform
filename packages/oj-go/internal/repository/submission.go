@@ -295,3 +295,21 @@ func (s *Store) ApplyResult(
 	}
 	return applied, err
 }
+
+// ListJudgingIDs 返回热表中处于 JUDGING 的提交内部编号，供健康检查判断心跳缺失。
+func (s *Store) ListJudgingIDs(ctx context.Context) ([]int64, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM submit_record WHERE status = 1`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := make([]int64, 0, 16)
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}

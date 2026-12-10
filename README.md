@@ -3,9 +3,9 @@
 面向内部算法训练的在线判题平台。V1 用同一份业务契约验证三套等价后端：
 Go + Gin 单体、SpringBoot DDD 单体、FastAPI 异步单体；判题引擎只做一份。
 
-**唯一口径：** [design.md](design.md)。任何实现与本文冲突之处，以 design.md 第 0 章裁决为准。
+**唯一口径：** [docs/design.md](docs/design.md)。任何实现与本文冲突之处，以 design.md 第 0 章裁决为准。
 
-## 当前进度（M3 判题引擎）
+## 当前进度（M4 三栈等价）
 
 已完成：
 
@@ -15,12 +15,18 @@ Go + Gin 单体、SpringBoot DDD 单体、FastAPI 异步单体；判题引擎只
 - 8 张表 DDL、`oj_judge.test_case_meta` 元信息视图、非对称授权模板；
 - 可重放迁移执行器与迁移校验脚本；
 - 开发 compose（全栈 / Go / Spring / FastAPI）；
-- CI 骨架（契约、迁移重放、三套后端编译）；
+- CI 骨架（契约、迁移重放、三套后端编译、三栈契约逐项比对）；
 - M3 判题引擎：调度器与容器池、五语言编译镜像、cgroup v2 度量、
   seccomp/非 root/只读根/禁网/rlimit 沙箱约束、60 秒总时长护栏、
-  心跳与结果死信、按 `case_version` 读取只读副本/主库兜底。
+  心跳与结果死信、按 `case_version` 读取只读副本/主库兜底；
+- M4 三栈等价：SpringBoot 与 FastAPI 实现全部 34 个接口，与 Go 共用同一份
+  OpenAPI、DDL、错误码与常量；`scripts/contract-test.py` 覆盖正常、业务失败、
+  边界三类共 134 个场景，逐项比对状态码、业务码、字段集合与类型、排序、
+  分页、空值、时间格式与错误文案，三套记录完全一致；
+- 判题引擎已在真实 MySQL 8.0 + Redis 7 + Docker Desktop 沙箱下端到端跑通
+  （`scripts/engine-e2e.py`）。
 
-尚未实现（按 design.md 第 10 章推进）：三栈契约测试、前端页面、压测与交付。
+尚未实现（按 design.md 第 10 章推进）：前端页面、压测与交付。
 
 ## 目录
 
@@ -90,6 +96,34 @@ python scripts/contract-check.py
 
 检查项：OpenAPI 必须为 3.1.x、正好 34 个接口、`API-01..API-34` 唯一、
 `$ref` 可解析、禁止 `nullable`、枚举与错误码和 `constants.yaml` 一致。
+
+### 三栈契约测试
+
+先启动真实 MySQL 与 Redis 并执行迁移，然后在仓库根目录一条命令：
+
+```bash
+python -m pip install -r scripts/requirements.txt
+python -m pip install -r packages/oj-fastapi/requirements.txt
+python scripts/contract-test.py
+```
+
+脚本会启动 `oj-gateway`，三套后端依次启动后，所有请求统一经网关并按
+`X-OJ-Backend` 分流；三套共用同一份数据库快照与种子数据，
+每轮前重置业务库/判题库与 Redis；对 134 个正常、业务失败、边界场景严格比对
+HTTP 状态、业务码、字段集合（多一个字段也算不一致）、类型、排序、分页、空值、
+时间格式与错误文案。任一不一致即失败。动态值（traceId、令牌、ULID、游标、时间）
+在比对前归一化，但格式与类型必须校验。数据库连接可用
+`CONTRACT_DB_HOST/PORT/USER/PASSWORD`、`CONTRACT_REDIS_HOST/PORT` 覆盖。
+
+### 判题引擎真实环境端到端
+
+```bash
+python scripts/engine-e2e.py
+```
+
+前置：Docker Desktop（Linux 容器）、容器 `oj-mysql-dd`（3307）与 `oj-redis-dd`（6379）、
+已执行迁移。脚本会提交 Python 代码，经队列交给引擎容器，在 Docker 沙箱内执行并
+回写结果，校验用例结果、cgroup 内存峰值、用户/题目/概览计数、PEL 与心跳清理。
 
 ## 数据底座
 
