@@ -16,6 +16,7 @@ export default defineConfig({
       '/api': {
         target: process.env.OJ_GATEWAY_URL || 'http://127.0.0.1:8080',
         changeOrigin: true,
+        ws: true,
       },
     },
   },
