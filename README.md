@@ -5,7 +5,7 @@ Go + Gin 单体、SpringBoot DDD 单体、FastAPI 异步单体；判题引擎只
 
 **唯一口径：** [design.md](design.md)。任何实现与本文冲突之处，以 design.md 第 0 章裁决为准。
 
-## 当前进度（M0 底座）
+## 当前进度（M3 判题引擎）
 
 已完成：
 
@@ -15,10 +15,12 @@ Go + Gin 单体、SpringBoot DDD 单体、FastAPI 异步单体；判题引擎只
 - 8 张表 DDL、`oj_judge.test_case_meta` 元信息视图、非对称授权模板；
 - 可重放迁移执行器与迁移校验脚本；
 - 开发 compose（全栈 / Go / Spring / FastAPI）；
-- CI 骨架（契约、迁移重放、三套后端编译）。
+- CI 骨架（契约、迁移重放、三套后端编译）；
+- M3 判题引擎：调度器与容器池、五语言编译镜像、cgroup v2 度量、
+  seccomp/非 root/只读根/禁网/rlimit 沙箱约束、60 秒总时长护栏、
+  心跳与结果死信、按 `case_version` 读取只读副本/主库兜底。
 
-尚未实现（按 design.md 第 10 章推进）：34 个接口业务逻辑、判题调度与沙箱、五语言镜像、
-三栈契约测试、前端页面。当前业务后端与引擎只有进程骨架和 `/healthz`。
+尚未实现（按 design.md 第 10 章推进）：三栈契约测试、前端页面、压测与交付。
 
 ## 目录
 

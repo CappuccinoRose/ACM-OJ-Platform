@@ -2,6 +2,11 @@
 # 启动：docker compose -f deploy/compose/dev-fastapi.yml up --build
 name: acm-oj-dev-fastapi
 
+# 判题镜像构建服务：仅用于本地构建，构建完成后退出；生产使用摘要锁定的镜像。
+x-judge-image: &judge-image
+  restart: "no"
+  command: ["true"]
+
 services:
   mysql:
     image: mysql:8.0
@@ -87,25 +92,80 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  judge-image-c:
+    <<: *judge-image
+    build: ../../packages/oj-judger/images/c
+    image: oj-judge-c:latest
+
+  judge-image-cpp:
+    <<: *judge-image
+    build: ../../packages/oj-judger/images/cpp
+    image: oj-judge-cpp:latest
+
+  judge-image-java:
+    <<: *judge-image
+    build: ../../packages/oj-judger/images/java
+    image: oj-judge-java:latest
+
+  judge-image-python:
+    <<: *judge-image
+    build: ../../packages/oj-judger/images/python
+    image: oj-judge-python:latest
+
+  judge-image-go:
+    <<: *judge-image
+    build: ../../packages/oj-judger/images/go
+    image: oj-judge-go:latest
+
   oj-judger:
     build:
       context: ../../packages/oj-judger
       dockerfile: Dockerfile
+    cgroup: host
+    read_only: true
+    tmpfs:
+      - /tmp
     environment:
+      ENGINE_OWNER: fastapi
       ENGINE_SLOTS: "4"
       ENGINE_TASK_STREAMS: judge:tasks:fastapi
       ENGINE_RESULT_STREAM: judge:results:fastapi
-      ENGINE_CONSUMER_GROUP: judge-workers-fastapi
+      ENGINE_CONSUMER_GROUP: result-workers-fastapi
+      ENGINE_ALLOWED_OWNERS: go,spring,fastapi
+      ENGINE_ALLOW_UNPINNED_IMAGES: "1"
       REDIS_ADDR: redis:6379
       JUDGE_DB_HOST: mysql
+      JUDGE_DB_READ_HOST: mysql
       JUDGE_DB_NAME: oj_judge
       JUDGE_DB_USER: oj_engine_ro
       JUDGE_DB_PASSWORD: ${OJ_ENGINE_DB_PASSWORD:-dev_engine_password}
+      ENGINE_DOCKER_HOST: unix:///var/run/docker.sock
+      JUDGE_CGROUP_ROOT: /sys/fs/cgroup
+      JUDGE_IMAGE_C: oj-judge-c:latest
+      JUDGE_IMAGE_CPP: oj-judge-cpp:latest
+      JUDGE_IMAGE_JAVA: oj-judge-java:latest
+      JUDGE_IMAGE_PYTHON: oj-judge-python:latest
+      JUDGE_IMAGE_GO: oj-judge-go:latest
       TZ: Asia/Shanghai
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /sys/fs/cgroup:/sys/fs/cgroup:ro
+    group_add:
+      - "${DOCKER_GID:-999}"
     depends_on:
       redis:
         condition: service_healthy
       migrate:
+        condition: service_completed_successfully
+      judge-image-c:
+        condition: service_completed_successfully
+      judge-image-cpp:
+        condition: service_completed_successfully
+      judge-image-java:
+        condition: service_completed_successfully
+      judge-image-python:
+        condition: service_completed_successfully
+      judge-image-go:
         condition: service_completed_successfully
 
   gateway:

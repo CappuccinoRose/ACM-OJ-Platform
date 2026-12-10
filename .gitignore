@@ -37,3 +37,4 @@ Thumbs.db
 *.log
 mysql-data/
 redis-data/
+packages/oj-judger/images/digests.env
