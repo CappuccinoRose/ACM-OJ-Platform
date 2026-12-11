@@ -1,5 +1,4 @@
 import axios, { AxiosError, type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios'
-import { ElMessage } from 'element-plus'
 import type { ApiEnvelope, ApiErrorBody, AuthTokens } from '@/types/api'
 
 export type BackendName = 'go' | 'spring' | 'fastapi'

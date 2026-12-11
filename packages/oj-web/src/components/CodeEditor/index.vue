@@ -8,6 +8,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type * as Monaco from 'monaco-editor/esm/vs/editor/editor.api'
+import { useThemeStore } from '@/store/theme'
 import type { Language } from '@/types/api'
 
 const props = withDefaults(
@@ -37,6 +38,7 @@ const LANGUAGE_MODE: Record<Language, string> = {
 
 const container = ref<HTMLElement | null>(null)
 const ready = ref(false)
+const themeStore = useThemeStore()
 
 let monaco: typeof Monaco | null = null
 let editor: Monaco.editor.IStandaloneCodeEditor | null = null
@@ -67,7 +69,7 @@ onMounted(async () => {
   editor = api.editor.create(container.value, {
     value: props.modelValue,
     language: LANGUAGE_MODE[props.language],
-    theme: 'vs-dark',
+    theme: themeStore.isDark ? 'vs-dark' : 'vs',
     readOnly: props.readonly,
     automaticLayout: true,
     fontSize: 14,
@@ -115,6 +117,13 @@ watch(
   },
 )
 
+watch(
+  () => themeStore.isDark,
+  (dark) => {
+    monaco?.editor.setTheme(dark ? 'vs-dark' : 'vs')
+  },
+)
+
 onBeforeUnmount(() => {
   disposed = true
   editor?.dispose()
@@ -138,7 +147,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #999;
-  background: #1e1e1e;
+  color: var(--el-text-color-secondary);
+  background: var(--el-bg-color);
 }
 </style>

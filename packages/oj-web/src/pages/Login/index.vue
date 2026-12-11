@@ -58,7 +58,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import type { FormInstance, FormRules } from 'element-plus'
 import { useAuthStore } from '@/store/auth'
 
 const route = useRoute()
@@ -156,13 +156,13 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #eff6ff 0%, #f5f3ff 100%);
+  background: linear-gradient(135deg, var(--el-color-primary-light-9) 0%, var(--el-fill-color-light) 100%);
   padding: 24px;
 }
 .login-card {
   width: 100%;
   max-width: 420px;
-  background: #fff;
+  background: var(--el-bg-color);
   border-radius: 12px;
   padding: 32px;
   box-shadow: var(--el-box-shadow);

@@ -1,6 +1,8 @@
 import { request } from './request'
 import type {
   CursorResult,
+  RunRequest,
+  RunResult,
   SubmissionAccepted,
   SubmissionDetail,
   SubmissionListQuery,
@@ -20,6 +22,16 @@ export function createSubmission(payload: SubmitPayload): Promise<SubmissionAcce
     url: '/submissions',
     method: 'post',
     data: payload,
+  })
+}
+
+/** 自测运行：只执行一次并返回输出，不产生提交记录。 */
+export function runCode(payload: RunRequest): Promise<RunResult> {
+  return request<RunResult>({
+    url: '/submissions/run',
+    method: 'post',
+    data: payload,
+    timeout: 45_000,
   })
 }
 

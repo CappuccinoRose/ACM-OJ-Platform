@@ -1,6 +1,8 @@
 import MarkdownIt from 'markdown-it'
 import katex from 'katex'
 import DOMPurify from 'dompurify'
+// 题面才需要 KaTeX 样式与字体，跟随 Markdown 组件进入按需分包，不再阻塞首屏。
+import 'katex/dist/katex.min.css'
 
 const md = new MarkdownIt({
   html: false,

@@ -33,8 +33,8 @@
     </el-result>
 
     <template v-else-if="problem">
-      <el-row :gutter="16">
-        <el-col :lg="14" :md="24">
+      <div ref="workbenchRef" class="workbench" :class="{ 'workbench--dragging': dragging }">
+        <section class="workbench__pane workbench__statement" :style="{ flexBasis: `${statementWidth}%` }">
           <el-card shadow="never" class="statement-card">
             <section class="statement-section">
               <h3>题目描述</h3>
@@ -70,13 +70,23 @@
               <el-tag v-for="tag in problem.tags" :key="tag.id" size="small" effect="plain">{{ tag.name }}</el-tag>
             </div>
           </el-card>
-        </el-col>
+        </section>
 
-        <el-col :lg="10" :md="24">
-          <el-card shadow="never" class="submit-card">
+        <div
+          class="workbench__divider"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="拖动调整题面与代码区宽度"
+          @pointerdown="onDividerPointerDown"
+        >
+          <span class="workbench__divider-bar" />
+        </div>
+
+        <section class="workbench__pane workbench__code">
+          <el-card shadow="never" class="code-card">
             <template #header>
               <div class="card-header">
-                <span>代码提交</span>
+                <span>代码</span>
                 <el-select v-model="language" size="small" style="width: 120px">
                   <el-option v-for="item in LANGUAGE_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
                 </el-select>
@@ -86,23 +96,19 @@
               v-if="!auth.isLoggedIn"
               type="info"
               :closable="false"
-              title="登录后即可提交代码"
+              title="登录后即可自测运行与提交代码"
               description="提交记录和判题结果只对本人可见。"
               class="login-alert"
             />
-            <CodeEditor v-model="code" :language="language" height="380px" />
-            <el-button
-              type="primary"
-              class="submit-button"
-              :loading="submitting"
-              :disabled="cooldown > 0"
-              @click="submit"
-            >
-              {{ cooldown > 0 ? `${cooldown} 秒后可再次提交` : '提交代码' }}
-            </el-button>
-            <el-text v-if="auth.isLoggedIn" size="small" type="info" class="submit-hint">
-              结果通过 WebSocket 实时推送；断线后自动切换轮询。
-            </el-text>
+            <CodeEditor v-model="code" :language="language" height="clamp(240px, calc(100vh - 620px), 560px)" />
+
+            <div class="run-actions">
+              <el-button :loading="running" @click="runSelfTest">自测运行</el-button>
+              <el-button type="primary" :loading="submitting" :disabled="cooldown > 0" @click="submit">
+                {{ cooldown > 0 ? `${cooldown} 秒后可再次提交` : '提交代码' }}
+              </el-button>
+              <el-text size="small" type="info">自测只运行一次，不产生提交记录</el-text>
+            </div>
 
             <el-card v-if="active" shadow="never" class="result-card">
               <div class="result-head">
@@ -118,14 +124,79 @@
               </el-text>
             </el-card>
           </el-card>
-        </el-col>
-      </el-row>
 
-      <el-card shadow="never">
+          <el-card shadow="never" class="testcase-card">
+            <template #header>
+              <div class="card-header">
+                <span>自测用例</span>
+                <el-button text size="small" @click="resetSample">恢复样例</el-button>
+              </div>
+            </template>
+            <div class="testcase-grid">
+              <label class="testcase-field">
+                <span class="testcase-label">输入</span>
+                <el-input
+                  v-model="testInput"
+                  type="textarea"
+                  :rows="5"
+                  resize="vertical"
+                  placeholder="默认使用题目样例输入，可自行修改"
+                />
+              </label>
+              <label class="testcase-field">
+                <span class="testcase-label">期望输出（可选，仅用于本地比对）</span>
+                <el-input
+                  v-model="testExpected"
+                  type="textarea"
+                  :rows="5"
+                  resize="vertical"
+                  placeholder="填写后会把运行输出与期望输出做比对"
+                />
+              </label>
+            </div>
+
+            <el-alert
+              v-if="runError"
+              type="error"
+              :closable="false"
+              :title="runError"
+              class="run-alert"
+            />
+            <template v-if="runResult">
+              <div class="run-summary">
+                <StatusTag :status="runResult.status" />
+                <span>耗时：{{ runResult.timeMs }} ms</span>
+                <span>内存：{{ runResult.memoryKb }} KB</span>
+                <span>退出码：{{ runResult.exitCode }}</span>
+                <el-tag v-if="runResult.truncated" size="small" type="warning" effect="plain">输出已截断</el-tag>
+                <el-tag
+                  v-if="expectedMatched !== null"
+                  size="small"
+                  :type="expectedMatched ? 'success' : 'danger'"
+                  effect="plain"
+                >
+                  {{ expectedMatched ? '与期望输出一致' : '与期望输出不一致' }}
+                </el-tag>
+              </div>
+              <div class="run-block">
+                <span class="run-block__title">标准输出</span>
+                <pre class="run-block__content">{{ runResult.stdout || '（无输出）' }}</pre>
+              </div>
+              <div v-if="runResult.stderr" class="run-block">
+                <span class="run-block__title">标准错误</span>
+                <pre class="run-block__content run-block__content--stderr">{{ runResult.stderr }}</pre>
+              </div>
+            </template>
+            <el-empty v-else-if="!runError" description="点击「自测运行」查看输出" :image-size="64" />
+          </el-card>
+        </section>
+      </div>
+
+      <el-card shadow="never" class="recent-card">
         <template #header>
           <div class="card-header">
             <span>最近提交</span>
-            <el-button text size="small" @click="loadRecent">刷新</el-button>
+            <el-button text size="small" @click="loadRecent()">刷新</el-button>
           </div>
         </template>
         <el-empty v-if="!auth.isLoggedIn" description="登录后查看该题的提交记录" :image-size="80" />
@@ -138,9 +209,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import { favoriteProblem, getProblem, unfavoriteProblem } from '@/api/problem'
-import { createSubmission, getSubmission, listSubmissions } from '@/api/submission'
+import { createSubmission, getSubmission, listSubmissions, runCode } from '@/api/submission'
 import { ApiError } from '@/api/request'
 import { isTerminalStatus, subscribeSubmission } from '@/api/ws'
 import { useAuthStore } from '@/store/auth'
@@ -148,7 +218,7 @@ import { useSubmissionStore } from '@/store/submission'
 import { LANGUAGE_OPTIONS, PROBLEM_STATUS_LABEL } from '@/constants/meta'
 import { formatDuration, formatMemory, formatPercent } from '@/utils/format'
 import { newIdempotencyKey } from '@/utils/idempotency'
-import type { Language, ProblemDetail, SubmissionDetail, SubmissionSummary } from '@/types/api'
+import type { Language, ProblemDetail, RunResult, SubmissionDetail, SubmissionSummary } from '@/types/api'
 import MarkdownView from '@/components/common/MarkdownView.vue'
 import DifficultyTag from '@/components/common/DifficultyTag.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
@@ -180,11 +250,109 @@ const watchers = new Map<string, () => void>()
 
 const active = computed(() => (activePublicId.value ? submissionStore.get(activePublicId.value) : undefined))
 
+// ---- 可拖拽分栏 ----
+const SPLIT_STORAGE_KEY = 'oj.workbench.split'
+const MIN_SPLIT = 28
+const MAX_SPLIT = 72
+
+const workbenchRef = ref<HTMLElement | null>(null)
+const statementWidth = ref(readSplit())
+const dragging = ref(false)
+
+function readSplit(): number {
+  const stored = Number(localStorage.getItem(SPLIT_STORAGE_KEY))
+  if (!Number.isFinite(stored) || stored < MIN_SPLIT || stored > MAX_SPLIT) return 50
+  return stored
+}
+
+function onDividerPointerDown(event: PointerEvent): void {
+  dragging.value = true
+  document.body.classList.add('is-resizing')
+  window.addEventListener('pointermove', onDividerPointerMove)
+  window.addEventListener('pointerup', stopDragging, { once: true })
+  event.preventDefault()
+}
+
+function onDividerPointerMove(event: PointerEvent): void {
+  const element = workbenchRef.value
+  if (!element) return
+  const rect = element.getBoundingClientRect()
+  if (rect.width === 0) return
+  const percent = ((event.clientX - rect.left) / rect.width) * 100
+  statementWidth.value = Math.min(MAX_SPLIT, Math.max(MIN_SPLIT, Math.round(percent)))
+}
+
+function stopDragging(): void {
+  if (!dragging.value) return
+  dragging.value = false
+  document.body.classList.remove('is-resizing')
+  window.removeEventListener('pointermove', onDividerPointerMove)
+  localStorage.setItem(SPLIT_STORAGE_KEY, String(statementWidth.value))
+}
+
+// ---- 自测运行 ----
+const running = ref(false)
+const runResult = ref<RunResult | null>(null)
+const runError = ref('')
+const testInput = ref('')
+const testExpected = ref('')
+
+function normalizeOutput(text: string): string {
+  return text
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+$/, ''))
+    .join('\n')
+    .replace(/\n+$/, '')
+    .trim()
+}
+
+const expectedMatched = computed<boolean | null>(() => {
+  if (!runResult.value || !testExpected.value.trim()) return null
+  return normalizeOutput(runResult.value.stdout) === normalizeOutput(testExpected.value)
+})
+
+function resetSample(): void {
+  testInput.value = problem.value?.sampleInput ?? ''
+  testExpected.value = problem.value?.sampleOutput ?? ''
+  runResult.value = null
+  runError.value = ''
+}
+
+async function runSelfTest(): Promise<void> {
+  if (!auth.isLoggedIn) {
+    void router.push({ name: 'login', query: { redirect: route.fullPath } })
+    return
+  }
+  if (!problem.value) return
+  if (!code.value.trim()) {
+    ElMessage.warning('请先编写代码')
+    return
+  }
+  running.value = true
+  runError.value = ''
+  try {
+    runResult.value = await runCode({
+      problemId: problem.value.id,
+      language: language.value,
+      code: code.value,
+      stdin: testInput.value,
+    })
+  } catch (error) {
+    runResult.value = null
+    runError.value = error instanceof ApiError ? error.message : '自测运行失败，请稍后重试'
+  } finally {
+    running.value = false
+  }
+}
+
+// ---- 题目数据与提交 ----
 async function loadProblem(): Promise<void> {
   loading.value = true
   notFound.value = false
   try {
     problem.value = await getProblem(Number(props.id))
+    resetSample()
   } catch {
     problem.value = null
     notFound.value = true
@@ -193,11 +361,12 @@ async function loadProblem(): Promise<void> {
   }
 }
 
-async function loadRecent(): Promise<void> {
-  if (!auth.isLoggedIn || !problem.value) return
+async function loadRecent(problemId?: number): Promise<void> {
+  const id = problemId ?? problem.value?.id
+  if (!auth.isLoggedIn || !id) return
   recentLoading.value = true
   try {
-    const result = await listSubmissions({ problemId: problem.value.id, pageSize: 10 })
+    const result = await listSubmissions({ problemId: id, pageSize: 10 })
     recent.value = result.items
     for (const item of result.items) {
       if (!isTerminalStatus(item.status)) {
@@ -357,24 +526,25 @@ async function copy(text?: string | null): Promise<void> {
 }
 
 onMounted(async () => {
-  await auth.restore()
-  await loadProblem()
-  await loadRecent()
+  // 题目与提交记录并行拉取，避免串行等待。
+  await Promise.all([auth.restore(), loadProblem(), loadRecent(Number(props.id))])
 })
 
 watch(
   () => props.id,
-  async () => {
+  async (id) => {
     stopAllWatchers()
     activePublicId.value = null
     recent.value = []
-    await loadProblem()
-    await loadRecent()
+    runResult.value = null
+    runError.value = ''
+    await Promise.all([loadProblem(), loadRecent(Number(id))])
   },
 )
 
 onBeforeUnmount(() => {
   stopAllWatchers()
+  stopDragging()
   if (cooldownTimer) clearInterval(cooldownTimer)
 })
 </script>
@@ -395,8 +565,51 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 8px;
 }
+
+.workbench {
+  display: flex;
+  align-items: stretch;
+}
+.workbench--dragging {
+  user-select: none;
+  cursor: col-resize;
+}
+.workbench__pane {
+  min-width: 0;
+}
+.workbench__statement {
+  flex-grow: 0;
+  flex-shrink: 0;
+}
+.workbench__code {
+  flex: 1 1 0;
+}
+.workbench__divider {
+  flex: 0 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: col-resize;
+  touch-action: none;
+}
+.workbench__divider-bar {
+  width: 4px;
+  height: 48px;
+  border-radius: 999px;
+  background: var(--el-border-color);
+  transition: background 0.15s ease;
+}
+.workbench__divider:hover .workbench__divider-bar,
+.workbench--dragging .workbench__divider-bar {
+  background: var(--el-color-primary);
+}
+
 .statement-card {
-  min-height: 420px;
+  height: 100%;
+}
+.statement-card :deep(.el-card__body) {
+  max-height: calc(100vh - 260px);
+  overflow: auto;
 }
 .statement-section {
   margin-bottom: 24px;
@@ -425,13 +638,12 @@ onBeforeUnmount(() => {
 .login-alert {
   margin-bottom: 12px;
 }
-.submit-button {
-  width: 100%;
+.run-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
   margin-top: 12px;
-}
-.submit-hint {
-  display: block;
-  margin-top: 8px;
 }
 .result-card {
   margin-top: 16px;
@@ -458,9 +670,82 @@ onBeforeUnmount(() => {
 .result-link:hover {
   text-decoration: underline;
 }
-@media (max-width: 1200px) {
-  .submit-card {
+
+.testcase-card {
+  margin-top: 16px;
+}
+.testcase-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.testcase-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.testcase-label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.run-alert {
+  margin-top: 12px;
+}
+.run-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+.run-block {
+  margin-top: 10px;
+}
+.run-block__title {
+  display: block;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin-bottom: 4px;
+}
+.run-block__content {
+  margin: 0;
+  padding: 10px;
+  max-height: 220px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
+  font-family: var(--oj-font-mono, 'JetBrains Mono', Consolas, monospace);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.run-block__content--stderr {
+  color: var(--el-color-danger);
+}
+.recent-card {
+  margin-top: 16px;
+}
+
+@media (max-width: 1100px) {
+  .workbench {
+    flex-direction: column;
+  }
+  .workbench__divider {
+    display: none;
+  }
+  .workbench__statement,
+  .workbench__code {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+  .workbench__code {
     margin-top: 16px;
+  }
+  .statement-card :deep(.el-card__body) {
+    max-height: none;
   }
 }
 </style>

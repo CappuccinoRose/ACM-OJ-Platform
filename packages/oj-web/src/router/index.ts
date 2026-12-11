@@ -1,5 +1,8 @@
+import { nextTick } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
+import { logRouteTiming } from '@/utils/perf'
+import { endRoute, startRoute } from './progress'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -122,7 +125,11 @@ const router = createRouter({
   ],
 })
 
+let navigationStartedAt = 0
+
 router.beforeEach(async (to) => {
+  navigationStartedAt = performance.now()
+  startRoute()
   if (!to.meta.requiresAuth) return true
   const auth = useAuthStore()
   if (!auth.ready) {
@@ -137,8 +144,41 @@ router.beforeEach(async (to) => {
   return true
 })
 
-router.afterEach((to) => {
+router.afterEach((to, from, failure) => {
   document.title = to.meta.title ? `${to.meta.title} · ACM-OJ` : 'ACM-OJ'
+  void nextTick(() => {
+    // 等下一帧把新视图画出来再结束进度条，避免进度条先消失、界面仍空白。
+    requestAnimationFrame(() => {
+      endRoute()
+      if (!failure) {
+        logRouteTiming(from.fullPath, to.fullPath, navigationStartedAt)
+      }
+    })
+  })
+})
+
+// 路由分包加载失败（依赖重新预构建、发布换 hash、网络中断）时，旧代码会停在白屏。
+// 首次失败整页重载拉取最新模块，短时间内重复失败则明确提示，不再静默白屏。
+const ROUTE_RELOAD_KEY = 'oj.routeReloadAt'
+
+function isChunkLoadError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return /dynamically imported module|Importing a module script failed|Loading chunk|Importing module/i.test(message)
+}
+
+router.onError((error, to) => {
+  endRoute()
+  if (!isChunkLoadError(error)) {
+    ElMessage.error('页面加载失败，请稍后重试')
+    return
+  }
+  const lastReload = Number(sessionStorage.getItem(ROUTE_RELOAD_KEY) ?? '0')
+  if (Date.now() - lastReload > 10_000) {
+    sessionStorage.setItem(ROUTE_RELOAD_KEY, String(Date.now()))
+    window.location.assign(to.fullPath)
+    return
+  }
+  ElMessage.error('页面资源加载失败，请检查网络后刷新重试')
 })
 
 export default router

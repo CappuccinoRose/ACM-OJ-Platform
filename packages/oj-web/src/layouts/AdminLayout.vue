@@ -7,6 +7,7 @@
       </div>
       <div class="admin-header__right">
         <BackendSwitch />
+        <ThemeMenu />
         <UserMenu />
       </div>
     </el-header>
@@ -32,6 +33,7 @@ import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
 import BackendSwitch from '@/components/common/BackendSwitch.vue'
+import ThemeMenu from '@/components/common/ThemeMenu.vue'
 import UserMenu from '@/components/common/UserMenu.vue'
 
 const auth = useAuthStore()
@@ -61,7 +63,7 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   height: 60px;
-  background: #fff;
+  background: var(--el-bg-color);
   border-bottom: 1px solid var(--el-border-color-light);
 }
 .admin-header__left {
@@ -92,7 +94,7 @@ onMounted(() => {
   align-items: stretch;
 }
 .admin-aside {
-  background: #fff;
+  background: var(--el-bg-color);
   border-right: 1px solid var(--el-border-color-light);
   min-height: calc(100vh - 60px);
 }

@@ -55,9 +55,9 @@
         <el-table-column label="操作" width="250" fixed="right">
           <template #default="{ row }">
             <el-button text size="small" @click="router.push(`/admin/problems/${row.id}`)">编辑</el-button>
-            <el-button v-if="row.status !== 'PUBLISHED'" text size="small" @click="onPublish(row)">发布</el-button>
-            <el-button v-else text size="small" @click="onUnpublish(row)">下架</el-button>
-            <el-button text size="small" type="danger" @click="onDelete(row)">删除</el-button>
+            <el-button v-if="row.status !== 'PUBLISHED'" text size="small" @click="onPublish(row as ProblemSummary)">发布</el-button>
+            <el-button v-else text size="small" @click="onUnpublish(row as ProblemSummary)">下架</el-button>
+            <el-button text size="small" type="danger" @click="onDelete(row as ProblemSummary)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -104,7 +104,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import type { FormInstance, FormRules } from 'element-plus'
 import {
   adminCreateProblem,
   adminDeleteProblem,

@@ -117,7 +117,7 @@ onMounted(async () => {
   gap: 24px;
   padding: 32px;
   border-radius: 12px;
-  background: linear-gradient(120deg, #eff6ff 0%, #f5f3ff 100%);
+  background: linear-gradient(120deg, var(--el-color-primary-light-9) 0%, var(--el-fill-color-light) 100%);
   border: 1px solid var(--el-border-color-lighter);
 }
 .hero__title {
@@ -137,7 +137,7 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 14px;
-  background: #fff;
+  background: var(--el-bg-color);
   border-radius: 10px;
   padding: 16px 20px;
   min-width: 260px;

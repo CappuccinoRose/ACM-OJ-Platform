@@ -20,8 +20,8 @@
         </el-table-column>
         <el-table-column label="操作" width="160" fixed="right">
           <template #default="{ row }">
-            <el-button text size="small" @click="openRename(row)">重命名</el-button>
-            <el-button text size="small" type="danger" @click="removeTag(row)">删除</el-button>
+            <el-button text size="small" @click="openRename(row as Tag)">重命名</el-button>
+            <el-button text size="small" type="danger" @click="removeTag(row as Tag)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -39,7 +39,6 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { adminCreateTag, adminDeleteTag, adminRenameTag } from '@/api/admin'
 import { listTags } from '@/api/problem'
 import { formatDateTime } from '@/utils/format'

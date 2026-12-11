@@ -80,7 +80,7 @@
         <template #header>
           <div class="code-head">
             <span>提交代码</span>
-            <el-text size="small" type="info">{{ detail.codeLength }} 字节</el-text>
+            <el-text size="small" type="info">{{ detail.codeLength }} 字符</el-text>
           </div>
         </template>
         <CodeEditor :model-value="detail.code" :language="detail.language" readonly height="380px" />

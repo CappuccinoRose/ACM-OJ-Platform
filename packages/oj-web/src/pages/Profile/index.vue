@@ -78,7 +78,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import type { FormInstance, FormRules } from 'element-plus'
 import { getMyStats } from '@/api/stats'
 import { useAuthStore } from '@/store/auth'
 import { USER_ROLE_LABEL, USER_STATUS_LABEL } from '@/constants/meta'

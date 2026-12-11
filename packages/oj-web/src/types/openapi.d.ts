@@ -247,6 +247,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/submissions/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 自测运行（不落库）
+         * @description 用题目的时限与内存限制执行一次代码，stdin 由请求体提供。
+         *     不写提交记录、不计入统计，同步等待判题结果，最长等待 runTimeoutMs。
+         *     status=ACCEPTED 仅表示进程正常退出（退出码 0），不与期望输出比对。
+         *     输出超过上限时截断并返回 truncated=true。
+         */
+        post: operations["runSubmission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/submissions/{publicId}": {
         parameters: {
             query?: never;
@@ -757,6 +780,28 @@ export interface components {
             /** @description 客户端生成的 UUID v4，重试复用 */
             idempotencyKey: string;
         };
+        RunRequest: {
+            /** Format: int64 */
+            problemId: number;
+            language: components["schemas"]["Language"];
+            /** @description 源代码，服务端按 64KB 上限校验 */
+            code: string;
+            /** @description 自测输入，允许为空字符串 */
+            stdin: string;
+        };
+        RunResult: {
+            status: components["schemas"]["SubmissionStatus"];
+            /** @description 标准输出（超过上限时截断） */
+            stdout: string;
+            /** @description 标准错误（编译错误时即编译器输出） */
+            stderr: string;
+            /** Format: int64 */
+            timeMs: number;
+            /** Format: int64 */
+            memoryKb: number;
+            exitCode: number;
+            truncated: boolean;
+        };
         SubmissionAccepted: {
             publicId: string;
             /** @enum {string} */
@@ -886,6 +931,9 @@ export interface components {
         };
         SubmissionAcceptedResponse: components["schemas"]["BaseEnvelope"] & {
             data: components["schemas"]["SubmissionAccepted"];
+        };
+        RunResponse: components["schemas"]["BaseEnvelope"] & {
+            data: components["schemas"]["RunResult"];
         };
         SubmissionResponse: components["schemas"]["BaseEnvelope"] & {
             data: components["schemas"]["SubmissionDetail"];
@@ -1411,6 +1459,34 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    runSubmission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunRequest"];
+            };
+        };
+        responses: {
+            /** @description 运行完成 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };

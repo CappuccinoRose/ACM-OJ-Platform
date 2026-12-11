@@ -11,6 +11,7 @@
       </el-menu>
       <div class="app-header__right">
         <BackendSwitch />
+        <ThemeMenu />
         <UserMenu />
       </div>
     </header>
@@ -26,6 +27,7 @@ import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
 import BackendSwitch from '@/components/common/BackendSwitch.vue'
+import ThemeMenu from '@/components/common/ThemeMenu.vue'
 import UserMenu from '@/components/common/UserMenu.vue'
 
 const auth = useAuthStore()
@@ -58,7 +60,7 @@ onMounted(() => {
   gap: 24px;
   padding: 0 24px;
   height: 60px;
-  background: #fff;
+  background: var(--el-bg-color);
   border-bottom: 1px solid var(--el-border-color-light);
   position: sticky;
   top: 0;

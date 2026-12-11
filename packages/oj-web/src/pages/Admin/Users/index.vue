@@ -56,11 +56,11 @@
               type="danger"
               size="small"
               :disabled="row.id === auth.user?.id"
-              @click="onToggle(row, 'DISABLED')"
+              @click="onToggle(row as UserProfile, 'DISABLED')"
             >
               禁用
             </el-button>
-            <el-button v-else text type="primary" size="small" @click="onToggle(row, 'ACTIVE')">启用</el-button>
+            <el-button v-else text type="primary" size="small" @click="onToggle(row as UserProfile, 'ACTIVE')">启用</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -81,7 +81,6 @@
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { adminListUsers, adminUpdateUserStatus } from '@/api/admin'
 import { useAuthStore } from '@/store/auth'
 import { USER_STATUS_OPTIONS, userRoleLabel, userStatusLabel } from '@/constants/meta'

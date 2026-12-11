@@ -38,7 +38,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import { listFavorites, unfavoriteProblem } from '@/api/problem'
 import type { ProblemSummary } from '@/types/api'
 import ProblemCard from '@/components/ProblemCard/index.vue'
